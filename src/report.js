@@ -8,32 +8,42 @@ import {
 } from "./policy.js";
 import { isOverdueFor } from "./week.js";
 
-function statusLabel(st) {
-  return STATUS_DISPLAY_NAMES[st] ?? "Open";
+function resolveStatusText(status) {
+  return STATUS_DISPLAY_NAMES[status] ?? "Open";
 }
 
-function classifyPriority(request, age) {
-  if (request.impact === "high" || age >= PRIORITY_AGE_THRESHOLDS.highHours) {
+function meetsHighPriorityRule(impact, elapsedHours) {
+  return impact === "high" || elapsedHours >= PRIORITY_AGE_THRESHOLDS.highHours;
+}
+
+function meetsMediumPriorityRule(impact, elapsedHours) {
+  return (
+    impact === "medium" || elapsedHours >= PRIORITY_AGE_THRESHOLDS.mediumHours
+  );
+}
+
+function classifyPriority(request, elapsedHours) {
+  if (meetsHighPriorityRule(request.impact, elapsedHours)) {
     return PRIORITY_LEVELS.high;
   }
-  if (request.impact === "medium" || age >= PRIORITY_AGE_THRESHOLDS.mediumHours) {
+  if (meetsMediumPriorityRule(request.impact, elapsedHours)) {
     return PRIORITY_LEVELS.medium;
   }
   return PRIORITY_LEVELS.low;
 }
 
 function toReportRecord(request, nowText) {
-  const age = hoursSince(request.createdAt, nowText);
-  if (Number.isNaN(age)) {
+  const elapsedHours = hoursSince(request.createdAt, nowText);
+  if (Number.isNaN(elapsedHours)) {
     throw new Error(`Invalid date in request ${request.id}`);
   }
 
-  const x = classifyPriority(request, age);
+  const priority = classifyPriority(request, elapsedHours);
   return {
     id: request.id,
-    priority: x,
-    priorityRank: PRIORITY_WEIGHTS[x],
-    age,
+    priority,
+    priorityRank: PRIORITY_WEIGHTS[priority],
+    elapsedHours,
     status: request.status,
     title: request.title,
   };
@@ -41,18 +51,18 @@ function toReportRecord(request, nowText) {
 
 function summarizeStatuses(requests, nowText) {
   return requests.reduce(
-    (acc, request) => {
-      acc.n += 1;
-      if (Object.hasOwn(acc, request.status)) {
-        acc[request.status] += 1;
+    (counts, request) => {
+      counts.total += 1;
+      if (Object.hasOwn(counts, request.status)) {
+        counts[request.status] += 1;
       }
       if (isOverdueFor(request.createdAt, nowText, request.status)) {
-        acc.overdue += 1;
+        counts.overdue += 1;
       }
-      return acc;
+      return counts;
     },
     {
-      n: 0,
+      total: 0,
       open: 0,
       "in-progress": 0,
       blocked: 0,
@@ -67,8 +77,8 @@ function byPriorityThenAgeThenStatus(left, right) {
   if (left.priorityRank !== right.priorityRank) {
     return right.priorityRank - left.priorityRank;
   }
-  if (left.age !== right.age) {
-    return right.age - left.age;
+  if (left.elapsedHours !== right.elapsedHours) {
+    return right.elapsedHours - left.elapsedHours;
   }
   return STATUS_ORDER[left.status] - STATUS_ORDER[right.status];
 }
@@ -76,7 +86,7 @@ function byPriorityThenAgeThenStatus(left, right) {
 function formatSummaryHeader(summary) {
   return [
     "MAINTENANCE REPORT",
-    `Total: ${summary.n}`,
+    `Total: ${summary.total}`,
     `Open: ${summary.open}`,
     `In progress: ${summary["in-progress"]}`,
     `Blocked: ${summary.blocked}`,
@@ -91,14 +101,17 @@ function formatRequestRow(record) {
   return [
     record.id,
     record.priority,
-    statusLabel(record.status),
-    formatAge(record.age),
+    resolveStatusText(record.status),
+    formatAge(record.elapsedHours),
     record.title,
   ].join(" | ");
 }
 
-function formatMaintenanceReport(summary, d) {
-  return [...formatSummaryHeader(summary), ...d.map(formatRequestRow)].join("\n");
+function formatMaintenanceReport(summary, sortedRecords) {
+  return [
+    ...formatSummaryHeader(summary),
+    ...sortedRecords.map(formatRequestRow),
+  ].join("\n");
 }
 
 export function buildMaintenanceReport(requests, nowText) {
@@ -106,8 +119,8 @@ export function buildMaintenanceReport(requests, nowText) {
     throw new TypeError("requests must be an array");
   }
 
-  const d = requests.map((request) => toReportRecord(request, nowText));
+  const records = requests.map((request) => toReportRecord(request, nowText));
   const summary = summarizeStatuses(requests, nowText);
-  const sorted = d.toSorted(byPriorityThenAgeThenStatus);
-  return formatMaintenanceReport(summary, sorted);
+  const sortedRecords = records.toSorted(byPriorityThenAgeThenStatus);
+  return formatMaintenanceReport(summary, sortedRecords);
 }
