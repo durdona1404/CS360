@@ -1,6 +1,5 @@
 import { hoursSince } from "./format.js";
-
-const OVERDUE_THRESHOLD_HOURS = 24;
+import { OVERDUE_THRESHOLD_HOURS } from "./policy.js";
 
 export function isOverdueFor(createdAt, nowText, status) {
   if (status === "done") {

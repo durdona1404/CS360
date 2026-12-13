@@ -1,38 +1,25 @@
 import { formatAge, hoursSince } from "./format.js";
+import {
+  PRIORITY_AGE_THRESHOLDS,
+  PRIORITY_LEVELS,
+  PRIORITY_WEIGHTS,
+  STATUS_DISPLAY_NAMES,
+  STATUS_ORDER,
+} from "./policy.js";
 import { isOverdueFor } from "./week.js";
 
-const statusRank = {
-  open: 1,
-  "in-progress": 2,
-  blocked: 3,
-  review: 4,
-  done: 5,
-};
-
 function statusLabel(st) {
-  if (st === "in-progress") {
-    return "In progress";
-  }
-  if (st === "blocked") {
-    return "Blocked";
-  }
-  if (st === "review") {
-    return "Review";
-  }
-  if (st === "done") {
-    return "Done";
-  }
-  return "Open";
+  return STATUS_DISPLAY_NAMES[st] ?? "Open";
 }
 
 function classifyPriority(request, age) {
-  if (request.impact === "high" || age >= 72) {
-    return "HIGH";
+  if (request.impact === "high" || age >= PRIORITY_AGE_THRESHOLDS.highHours) {
+    return PRIORITY_LEVELS.high;
   }
-  if (request.impact === "medium" || age >= 24) {
-    return "MEDIUM";
+  if (request.impact === "medium" || age >= PRIORITY_AGE_THRESHOLDS.mediumHours) {
+    return PRIORITY_LEVELS.medium;
   }
-  return "LOW";
+  return PRIORITY_LEVELS.low;
 }
 
 function toReportRecord(request, nowText) {
@@ -42,11 +29,10 @@ function toReportRecord(request, nowText) {
   }
 
   const x = classifyPriority(request, age);
-  const weights = { HIGH: 3, MEDIUM: 2, LOW: 1 };
   return {
     id: request.id,
     priority: x,
-    priorityRank: weights[x],
+    priorityRank: PRIORITY_WEIGHTS[x],
     age,
     status: request.status,
     title: request.title,
@@ -84,7 +70,7 @@ function byPriorityThenAgeThenStatus(left, right) {
   if (left.age !== right.age) {
     return right.age - left.age;
   }
-  return statusRank[left.status] - statusRank[right.status];
+  return STATUS_ORDER[left.status] - STATUS_ORDER[right.status];
 }
 
 function formatSummaryHeader(summary) {
