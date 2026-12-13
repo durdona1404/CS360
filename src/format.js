@@ -1,3 +1,5 @@
+const MILLISECONDS_IN_HOUR = 3_600_000;
+
 export function hoursSince(createdAt, nowText) {
   const then = new Date(createdAt);
   const now = new Date(nowText);
@@ -6,7 +8,10 @@ export function hoursSince(createdAt, nowText) {
     return Number.NaN;
   }
 
-  return Math.max(0, Math.floor((now.getTime() - then.getTime()) / 3600000));
+  return Math.max(
+    0,
+    Math.floor((now.getTime() - then.getTime()) / MILLISECONDS_IN_HOUR),
+  );
 }
 
 export function formatAge(hours) {
